@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Data sources</h1>
+    <p>Eight datasets from six teams, in the formats of four systems. Each sync reads every source as that system writes it, fixes what it gets wrong (pandas), and loads one DuckDB warehouse that every page reads.</p>
+  </div>
+  <form method="post" action="/sync" class="row">
+    <span class="faint small">Last sync {{ w.built_at }} · {{ w.seconds }} s</span>
+    <button class="btn primary" type="submit">Sync all sources</button>
+  </form>
+</div>
+
+<div class="card pad" style="margin-bottom:16px">
+  <h3>How the data flows</h3>
+  <div class="flow">
+    <div class="flow-col">
+      {% for s in w.sources %}<div class="flow-box"><span class="tag tag-{{ s.tag }}">{{ s.tag }}</span>{{ s.title }}<span class="faint"> {{ "{:,}".format(s.rows_loaded) }}</span></div>{% endfor %}
+    </div>
+    <div class="flow-arrow">→</div>
+    <div class="flow-col center"><div class="flow-box strong">Read<br><span class="faint small">pandas</span></div></div>
+    <div class="flow-arrow">→</div>
+    <div class="flow-col center"><div class="flow-box strong">Clean<br><span class="faint small">dates · amounts · names</span></div></div>
+    <div class="flow-arrow">→</div>
+    <div class="flow-col center"><div class="flow-box accent">DuckDB warehouse<br><span class="faint small">{{ w.tables | length }} tables · read-only</span></div></div>
+    <div class="flow-arrow">→</div>
+    <div class="flow-col center"><div class="flow-box">Dashboard</div><div class="flow-box">Ask</div><div class="flow-box">KPI catalogue</div></div>
+  </div>
+</div>
+
+<p class="notice">These are dummy files that imitate each system's export. To read a real file instead, set the source's environment variable (shown on each card) to a URL - a published Google Sheet CSV, a pre-signed S3 URL, an Azure SAS URL or a hosted .xlsx.</p>
+
+<div class="grid-2">
+  {% for s in w.sources %}
+  <div class="card pad source">
+    <div class="row"><span class="tag tag-{{ s.tag }}">{{ s.tag }}</span><b>{{ s.system }}</b><span class="spacer"></span><span class="badge">{{ s.team }}</span><span class="badge">{{ s.mode }}</span></div>
+    <p><b>{{ s.title }}</b> <span class="faint">→ table <code>{{ s.table }}</code></span></p>
+    {% if s.error %}<p class="error">{{ s.error }}</p>{% endif %}
+    <dl>
+      <dt>Location</dt><dd>{{ s.location }}</dd>
+      <dt>Owner</dt><dd>{{ s.owner }}</dd>
+      <dt>Rows</dt><dd>{{ "{:,}".format(s.rows_read) }} read → {{ "{:,}".format(s.rows_loaded) }} loaded · {{ s.kb }} KB · {{ s.seconds }} s</dd>
+      <dt>Live mode</dt><dd><code>{{ s.env }}</code></dd>
+    </dl>
+    <p class="faint small">Known quirks</p>
+    <div class="chips">{% for qk in s.quirks %}<span class="chip static">{{ qk }}</span>{% endfor %}</div>
+    {% if s.fixes %}
+    <p class="faint small">Fixed on the last sync</p>
+    <div class="chips">{% for what, n in s.fixes.items() %}<span class="chip fix">{{ "{:,}".format(n) }} {{ what }}</span>{% endfor %}</div>
+    {% endif %}
+  </div>
+  {% endfor %}
+</div>
+
+<h2 class="team-title" style="margin-top:24px">Warehouse tables</h2>
+<div class="card">
+  <div class="pad">
+    <div class="chips">{% for t in w.tables %}<a class="chip {{ 'on' if t.name == table }}" href="/sources?table={{ t.name }}">{{ t.name }} <span class="faint">{{ "{:,}".format(t.rows) }}</span></a>{% endfor %}</div>
+    <p class="small cols">{% for c, ty in info.columns %}<span><code>{{ c }}</code> <span class="faint">{{ ty | lower }}</span></span>{% endfor %}</p>
+  </div>
+  <div class="table-wrap">
+    <table class="data">
+      <thead><tr>{% for h in sample.headers %}<th>{{ h }}</th>{% endfor %}</tr></thead>
+      <tbody>{% for r in sample.rows %}<tr>{% for v in r %}<td>{{ v }}</td>{% endfor %}</tr>{% endfor %}</tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

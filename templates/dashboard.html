@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Dashboard</h1>
+    <p>Every team's headline numbers from one warehouse. Changes compare with the <b>same days last year</b>
+      ({{ prior.start.strftime('%d %b %Y') }} – {{ prior.end.strftime('%d %b %Y') }}), never a part-period against a whole one.</p>
+  </div>
+  <div class="seg">
+    {% for key, (name, _) in choices.items() %}
+      <a href="/?period={{ key }}" class="{{ 'on' if key == choice }}">{{ name }}</a>
+    {% endfor %}
+  </div>
+</div>
+<p class="faint small">{{ period.label }}: {{ period.start.strftime('%d %b %Y') }} – {{ period.end.strftime('%d %b %Y') }} · green/red show whether the change is good for that KPI</p>
+
+{% for t in teams %}
+<section class="team">
+  <h2 class="team-title">{{ t.team }}</h2>
+  <div class="tiles">
+    {% for k in t.tiles %}
+    <div class="card tile" title="{{ k.desc }}">
+      <div class="tile-label">{{ k.label }}</div>
+      <div class="tile-value">{{ k.value }}</div>
+      <div class="tile-delta">
+        {% if k.snapshot %}<span class="faint">live today</span>
+        {% elif k.change %}
+          <span class="{{ 'good' if k.good else 'bad' if k.good == False else 'flat' }}">{{ '▲' if k.change.startswith('+') else '▼' }} {{ k.change }}</span>
+          <span class="faint">vs {{ k.before }}</span>
+        {% else %}<span class="faint">no prior period</span>{% endif %}
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+</section>
+{% endfor %}
+
+<h2 class="team-title" style="margin-top:28px">Trends</h2>
+<div class="grid-2">
+  {% for title, sub, img in charts %}
+  <div class="card pad">
+    <h3>{{ title }}</h3>
+    <div class="sub">{{ sub }}</div>
+    <img class="chart" src="{{ img }}" alt="{{ title }} chart">
+  </div>
+  {% endfor %}
+</div>
+{% endblock %}

@@ -1,0 +1,35 @@
+<div class="card answer">
+  <div class="pad">
+    <div class="row">
+      <div class="question">{{ card.question }}</div>
+      <span class="spacer"></span>
+      <span class="badge">
+        {% if card.engine == 'builtin' %}Built-in rules{% elif card.engine == 'server' %}Ollama · {{ card.model }} · server{% else %}Ollama · {{ card.model }} · your computer{% endif %}
+      </span>
+    </div>
+    {% if card.error %}
+      <p class="error">{{ card.error }}</p>
+    {% else %}
+      <p class="answer-text">{{ card.answer }}</p>
+      <p class="faint small">{{ card.n_rows }} row{{ '' if card.n_rows == 1 else 's' }}{% if card.seconds is defined %} · {{ card.seconds }} s{% endif %}</p>
+      {% if card.notes %}<ul class="notes">{% for n in card.notes %}<li>{{ n }}</li>{% endfor %}</ul>{% endif %}
+      {% if card.chart %}<img class="chart" src="{{ card.chart }}" alt="Chart of the answer">{% endif %}
+    {% endif %}
+    {% if card.plan %}
+      <details><summary>What was understood (query plan)</summary><pre class="code">{{ card.plan | tojson(indent=2) }}</pre></details>
+    {% endif %}
+    {% if card.sql %}
+      <details><summary>SQL that produced this answer</summary><pre class="code">{{ card.sql }}</pre></details>
+    {% endif %}
+  </div>
+  {% if card.rows and card.n_rows > 1 %}
+  <div class="table-wrap">
+    <table class="data">
+      <thead><tr>{% for h in card.headers %}<th class="{{ 'num' if card.numeric[loop.index0] }}">{{ h }}</th>{% endfor %}</tr></thead>
+      <tbody>
+        {% for r in card.rows %}<tr>{% for v in r %}<td class="{{ 'num' if card.numeric[loop.index0] }}">{{ v }}</td>{% endfor %}</tr>{% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+</div>

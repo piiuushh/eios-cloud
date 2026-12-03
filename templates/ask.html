@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Ask the warehouse</h1>
+    <p>Plain English in, SQL out, answer back - across all eight sources. Every answer shows how the question was understood and the exact SQL that ran.</p>
+  </div>
+</div>
+
+<div class="ask-layout">
+  <div>
+    <form class="card ask-box" id="ask-form" method="get" action="/ask">
+      <input type="text" name="q" id="question" value="{{ q }}" maxlength="400" autocomplete="off"
+             placeholder="e.g. Top 5 customers by support tickets this year and their revenue">
+      <button class="btn primary" type="submit">Ask</button>
+    </form>
+
+    <div id="answers">
+      {% if card %}{% include "answer.html" %}{% endif %}
+    </div>
+
+    {% if not card %}
+    <div class="card pad">
+      <h3>Try one of these</h3>
+      <div class="chips">
+        {% for e in examples %}<a class="chip" href="/ask?q={{ e | urlencode }}" data-question="{{ e }}">{{ e }}</a>{% endfor %}
+      </div>
+    </div>
+    {% endif %}
+  </div>
+
+  <aside>
+    <div class="card pad">
+      <h3>Engine</h3>
+      <p class="small" id="engine-status">Checking for Ollama on this computer…</p>
+      <label class="small"><input type="radio" name="engine" value="ollama" id="engine-ollama" disabled> Ollama (local model)</label><br>
+      {% if server %}<label class="small"><input type="radio" name="engine" value="server" id="engine-server"> Ollama on the server ({{ server.model }})</label><br>{% endif %}
+      <label class="small"><input type="radio" name="engine" value="builtin" id="engine-builtin" checked> Built-in rules (no model)</label>
+      <div id="model-row" class="small" style="margin-top:10px; display:none">
+        Model <select id="model"></select>
+      </div>
+      <details class="small" style="margin-top:12px">
+        <summary>How each engine works</summary>
+        <p><b>Ollama</b> runs on your own computer. It reads the question and returns a small JSON plan (which KPIs, broken down by what, which period). Python turns the plan into SQL using the official KPI definitions, so the numbers match the dashboard. If the plan can't express the question, the model writes SQL itself, which runs read-only.</p>
+        <p><b>Built-in rules</b> do the same with keyword matching. Instant, nothing to install, but they only understand KPI-style questions.</p>
+        <p>To use Ollama from this website: install it from ollama.com, run <code>ollama pull qwen2.5-coder:3b</code>, and allow this site with <code>setx OLLAMA_ORIGINS "https://eios-cloud.vercel.app"</code>, then restart Ollama.</p>
+      </details>
+    </div>
+    <div class="card pad small">
+      <h3>Good to know</h3>
+      <ul class="notes">
+        <li>"This year" means the fiscal year, April to March.</li>
+        <li>"vs last year" compares the same days last year.</li>
+        <li>Headcount, MRR and money owed are measured at each month end.</li>
+        <li>The first Ollama question loads the model (up to a minute on a laptop); later ones take seconds.</li>
+      </ul>
+    </div>
+  </aside>
+</div>
+{% endblock %}
+{% block scripts %}<script src="/static/ollama.js"></script>{% endblock %}

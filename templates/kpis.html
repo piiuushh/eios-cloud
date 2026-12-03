@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>KPI catalogue</h1>
+    <p>One official SQL definition per KPI (<code>eios/kpis.py</code>). The dashboard and both Ask engines build their SQL from these - none of them has its own formula - so no two screens can show different numbers for the same thing.</p>
+  </div>
+</div>
+<div class="seg" style="margin-bottom:14px">
+  {% for t in ["All"] + teams %}<a href="/kpis?team={{ t | urlencode }}" class="{{ 'on' if t == team }}">{{ t }}</a>{% endfor %}
+</div>
+<div class="grid-2">
+  {% for k in rows %}
+  <div class="card pad">
+    <div class="row"><h3>{{ k.label }}</h3><span class="spacer"></span><span class="badge">{{ k.team }}</span><span class="badge">{{ k.kind }}</span></div>
+    <p class="muted">{{ k.desc }}</p>
+    <p class="faint small">key <code>{{ k.key }}</code> · table <code>{{ k.table }}</code> · {{ 'higher' if k.better == 'up' else 'lower' }} is better</p>
+    <pre class="code">{{ k.sql }}</pre>
+  </div>
+  {% endfor %}
+</div>
+{% endblock %}

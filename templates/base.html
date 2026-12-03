@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>EIOS Cloud</title>
+  <meta name="description" content="One DuckDB warehouse over Excel, Google Sheets, AWS S3 and Azure Blob exports - KPIs for every team, and English-to-SQL with a local LLM. Built in Python.">
+  <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<div class="shell">
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-name">EIOS</div>
+      <div class="brand-sub">Enterprise intelligence OS</div>
+    </div>
+    <nav class="nav">
+      <a href="/" class="{{ 'active' if nav == 'dashboard' }}">Dashboard</a>
+      <a href="/ask" class="{{ 'active' if nav == 'ask' }}">Ask</a>
+      <a href="/sources" class="{{ 'active' if nav == 'sources' }}">Data sources</a>
+      <a href="/kpis" class="{{ 'active' if nav == 'kpis' }}">KPI catalogue</a>
+    </nav>
+    <div class="sidebar-foot">
+      <b>{{ company }}</b><br>
+      Dummy data · fictional company<br>
+      Snapshot {{ as_of.strftime('%d %b %Y') }}<br>
+      {{ n_sources }} sources · {{ "{:,}".format(total_rows) }} rows<br>
+      <span class="faint">Python · pandas · DuckDB</span>
+    </div>
+  </aside>
+  <main class="main">
+    {% block content %}{% endblock %}
+  </main>
+</div>
+{% block scripts %}{% endblock %}
+</body>
+</html>

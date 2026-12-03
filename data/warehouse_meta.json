@@ -1,0 +1,800 @@
+{
+ "sources": [
+  {
+   "id": "excel-sales",
+   "table": "sales",
+   "team": "Sales",
+   "system": "Microsoft Excel",
+   "tag": "XL",
+   "title": "Sales register",
+   "location": "SharePoint > Sales Ops > sales_register.xlsx > 'Orders'",
+   "owner": "Sales operations",
+   "quirks": [
+    "Headers typed by hand ('Net Amount ', 'Unit Price (\u20b9)')",
+    "Some amounts typed as text: '\u20b9 1,23,450'",
+    "Some dates typed as text",
+    "Blank spacer rows",
+    "Rep names in mixed case"
+   ],
+   "env": "EIOS_SALES_URL",
+   "mode": "bundled",
+   "kb": 596,
+   "rows_read": 7588,
+   "rows_loaded": 7586,
+   "fixes": {
+    "blank rows dropped": 2,
+    "text amounts parsed": 163,
+    "text dates parsed": 290,
+    "names matched": 467
+   },
+   "error": null,
+   "seconds": 3.62
+  },
+  {
+   "id": "excel-opex",
+   "table": "opex",
+   "team": "Finance",
+   "system": "Microsoft Excel",
+   "tag": "XL",
+   "title": "Opex budget vs actual",
+   "location": "SharePoint > Finance > finance_opex.xlsx",
+   "owner": "Finance",
+   "quirks": [
+    "One column per month ('Apr-24'), unpivoted on load",
+    "Title row above the header",
+    "Budget and Actual on separate rows"
+   ],
+   "env": "EIOS_OPEX_URL",
+   "mode": "bundled",
+   "kb": 20,
+   "rows_read": 101,
+   "rows_loaded": 1764,
+   "fixes": {
+    "month cells unpivoted": 3528
+   },
+   "error": null,
+   "seconds": 0.18
+  },
+  {
+   "id": "gsheets-hr",
+   "table": "employees",
+   "team": "People",
+   "system": "Google Sheets",
+   "tag": "GS",
+   "title": "HR roster",
+   "location": "Drive > People Ops > Employee Master",
+   "owner": "People operations",
+   "quirks": [
+    "Dates like '05-Apr-2024'",
+    "Indian digit grouping: '19,13,000'",
+    "'NA' for missing ratings"
+   ],
+   "env": "EIOS_HR_URL",
+   "mode": "bundled",
+   "kb": 50,
+   "rows_read": 434,
+   "rows_loaded": 434,
+   "fixes": {
+    "text amounts parsed": 173,
+    "'NA' cells set to empty": 43
+   },
+   "error": null,
+   "seconds": 0.07
+  },
+  {
+   "id": "gsheets-campaigns",
+   "table": "campaigns",
+   "team": "Marketing",
+   "system": "Google Sheets",
+   "tag": "GS",
+   "title": "Campaign tracker",
+   "location": "Drive > Marketing > Campaign Performance",
+   "owner": "Marketing",
+   "quirks": [
+    "DD/MM/YYYY dates",
+    "Some spend cells with \u20b9 and commas",
+    "Blank or 'NA' counts"
+   ],
+   "env": "EIOS_CAMPAIGNS_URL",
+   "mode": "bundled",
+   "kb": 64,
+   "rows_read": 1027,
+   "rows_loaded": 1027,
+   "fixes": {
+    "text amounts parsed": 260,
+    "'NA' cells set to empty": 17
+   },
+   "error": null,
+   "seconds": 0.08
+  },
+  {
+   "id": "s3-crm",
+   "table": "opportunities",
+   "team": "Sales",
+   "system": "AWS S3",
+   "tag": "S3",
+   "title": "CRM opportunities",
+   "location": "s3://kestrel-demo-exports/crm/opportunities.jsonl",
+   "owner": "CRM nightly export",
+   "quirks": [
+    "camelCase JSON Lines",
+    "UTC timestamps",
+    "Missing probability/amount on some deals"
+   ],
+   "env": "EIOS_CRM_URL",
+   "mode": "bundled",
+   "kb": 1223,
+   "rows_read": 3050,
+   "rows_loaded": 3050,
+   "fixes": {},
+   "error": null,
+   "seconds": 0.46
+  },
+  {
+   "id": "s3-billing",
+   "table": "subscriptions",
+   "team": "Customer Success",
+   "system": "AWS S3",
+   "tag": "S3",
+   "title": "Subscription billing",
+   "location": "s3://kestrel-demo-exports/billing/subscriptions.csv",
+   "owner": "Billing system",
+   "quirks": [
+    "Postgres timestamps: '2026-01-05 00:00:00+00'",
+    "Lower-case status"
+   ],
+   "env": "EIOS_BILLING_URL",
+   "mode": "bundled",
+   "kb": 73,
+   "rows_read": 904,
+   "rows_loaded": 904,
+   "fixes": {},
+   "error": null,
+   "seconds": 0.06
+  },
+  {
+   "id": "azure-erp",
+   "table": "invoices",
+   "team": "Finance",
+   "system": "Azure Blob",
+   "tag": "AZ",
+   "title": "ERP invoices",
+   "location": "https://kestreldemo.blob.core.windows.net/erp/invoices.json",
+   "owner": "ERP nightly export",
+   "quirks": [
+    "UPPER_CASE keys and customer names",
+    "YYYYMMDD dates",
+    "Credit notes as negative amounts"
+   ],
+   "env": "EIOS_INVOICES_URL",
+   "mode": "bundled",
+   "kb": 1843,
+   "rows_read": 7175,
+   "rows_loaded": 7175,
+   "fixes": {
+    "names matched": 7175
+   },
+   "error": null,
+   "seconds": 0.43
+  },
+  {
+   "id": "azure-servicedesk",
+   "table": "tickets",
+   "team": "Support",
+   "system": "Azure Blob",
+   "tag": "AZ",
+   "title": "Service desk tickets",
+   "location": "https://kestreldemo.blob.core.windows.net/servicedesk/tickets.json",
+   "owner": "Service desk",
+   "quirks": [
+    "Agent stored as an email address",
+    "UTC timestamps",
+    "Y/N flags"
+   ],
+   "env": "EIOS_TICKETS_URL",
+   "mode": "bundled",
+   "kb": 3238,
+   "rows_read": 9471,
+   "rows_loaded": 9471,
+   "fixes": {
+    "names matched": 9471
+   },
+   "error": null,
+   "seconds": 0.45
+  }
+ ],
+ "tables": [
+  {
+   "name": "sales",
+   "rows": 7586,
+   "columns": [
+    [
+     "order_date",
+     "DATE"
+    ],
+    [
+     "order_id",
+     "VARCHAR"
+    ],
+    [
+     "customer",
+     "VARCHAR"
+    ],
+    [
+     "segment",
+     "VARCHAR"
+    ],
+    [
+     "region",
+     "VARCHAR"
+    ],
+    [
+     "city",
+     "VARCHAR"
+    ],
+    [
+     "product",
+     "VARCHAR"
+    ],
+    [
+     "category",
+     "VARCHAR"
+    ],
+    [
+     "sales_rep",
+     "VARCHAR"
+    ],
+    [
+     "channel",
+     "VARCHAR"
+    ],
+    [
+     "quantity",
+     "BIGINT"
+    ],
+    [
+     "unit_price",
+     "BIGINT"
+    ],
+    [
+     "discount_pct",
+     "BIGINT"
+    ],
+    [
+     "revenue",
+     "DOUBLE"
+    ],
+    [
+     "cogs",
+     "BIGINT"
+    ],
+    [
+     "order_status",
+     "VARCHAR"
+    ],
+    [
+     "gross_profit",
+     "DOUBLE"
+    ],
+    [
+     "event_date",
+     "DATE"
+    ],
+    [
+     "event_month",
+     "VARCHAR"
+    ],
+    [
+     "fy",
+     "VARCHAR"
+    ],
+    [
+     "fy_quarter",
+     "VARCHAR"
+    ]
+   ]
+  },
+  {
+   "name": "opportunities",
+   "rows": 3050,
+   "columns": [
+    [
+     "opportunity_id",
+     "VARCHAR"
+    ],
+    [
+     "created_date",
+     "DATE"
+    ],
+    [
+     "account",
+     "VARCHAR"
+    ],
+    [
+     "owner",
+     "VARCHAR"
+    ],
+    [
+     "segment",
+     "VARCHAR"
+    ],
+    [
+     "region",
+     "VARCHAR"
+    ],
+    [
+     "product",
+     "VARCHAR"
+    ],
+    [
+     "lead_source",
+     "VARCHAR"
+    ],
+    [
+     "stage",
+     "VARCHAR"
+    ],
+    [
+     "probability",
+     "DOUBLE"
+    ],
+    [
+     "amount",
+     "DOUBLE"
+    ],
+    [
+     "expected_close_date",
+     "DATE"
+    ],
+    [
+     "closed_date",
+     "DATE"
+    ],
+    [
+     "loss_reason",
+     "VARCHAR"
+    ],
+    [
+     "is_open",
+     "BIGINT"
+    ],
+    [
+     "is_won",
+     "BIGINT"
+    ],
+    [
+     "cycle_days",
+     "DOUBLE"
+    ],
+    [
+     "event_date",
+     "DATE"
+    ],
+    [
+     "event_month",
+     "VARCHAR"
+    ],
+    [
+     "fy",
+     "VARCHAR"
+    ],
+    [
+     "fy_quarter",
+     "VARCHAR"
+    ]
+   ]
+  },
+  {
+   "name": "subscriptions",
+   "rows": 904,
+   "columns": [
+    [
+     "subscription_id",
+     "VARCHAR"
+    ],
+    [
+     "customer",
+     "VARCHAR"
+    ],
+    [
+     "plan",
+     "VARCHAR"
+    ],
+    [
+     "mrr",
+     "BIGINT"
+    ],
+    [
+     "billing_cycle",
+     "VARCHAR"
+    ],
+    [
+     "start_date",
+     "DATE"
+    ],
+    [
+     "cancel_date",
+     "DATE"
+    ],
+    [
+     "status",
+     "VARCHAR"
+    ],
+    [
+     "event_date",
+     "DATE"
+    ],
+    [
+     "event_month",
+     "VARCHAR"
+    ],
+    [
+     "fy",
+     "VARCHAR"
+    ],
+    [
+     "fy_quarter",
+     "VARCHAR"
+    ]
+   ]
+  },
+  {
+   "name": "invoices",
+   "rows": 7175,
+   "columns": [
+    [
+     "invoice_no",
+     "VARCHAR"
+    ],
+    [
+     "invoice_date",
+     "DATE"
+    ],
+    [
+     "due_date",
+     "DATE"
+    ],
+    [
+     "payment_date",
+     "DATE"
+    ],
+    [
+     "customer",
+     "VARCHAR"
+    ],
+    [
+     "sales_order_id",
+     "VARCHAR"
+    ],
+    [
+     "business_unit",
+     "VARCHAR"
+    ],
+    [
+     "amount",
+     "BIGINT"
+    ],
+    [
+     "gst",
+     "BIGINT"
+    ],
+    [
+     "status",
+     "VARCHAR"
+    ],
+    [
+     "days_to_pay",
+     "DOUBLE"
+    ],
+    [
+     "days_overdue",
+     "DOUBLE"
+    ],
+    [
+     "event_date",
+     "DATE"
+    ],
+    [
+     "event_month",
+     "VARCHAR"
+    ],
+    [
+     "fy",
+     "VARCHAR"
+    ],
+    [
+     "fy_quarter",
+     "VARCHAR"
+    ]
+   ]
+  },
+  {
+   "name": "opex",
+   "rows": 1764,
+   "columns": [
+    [
+     "month",
+     "VARCHAR"
+    ],
+    [
+     "department",
+     "VARCHAR"
+    ],
+    [
+     "cost_category",
+     "VARCHAR"
+    ],
+    [
+     "budget",
+     "BIGINT"
+    ],
+    [
+     "actual",
+     "DOUBLE"
+    ],
+    [
+     "month_end",
+     "DATE"
+    ],
+    [
+     "variance",
+     "DOUBLE"
+    ],
+    [
+     "event_date",
+     "DATE"
+    ],
+    [
+     "event_month",
+     "VARCHAR"
+    ],
+    [
+     "fy",
+     "VARCHAR"
+    ],
+    [
+     "fy_quarter",
+     "VARCHAR"
+    ]
+   ]
+  },
+  {
+   "name": "employees",
+   "rows": 434,
+   "columns": [
+    [
+     "employee_id",
+     "VARCHAR"
+    ],
+    [
+     "name",
+     "VARCHAR"
+    ],
+    [
+     "department",
+     "VARCHAR"
+    ],
+    [
+     "designation",
+     "VARCHAR"
+    ],
+    [
+     "location",
+     "VARCHAR"
+    ],
+    [
+     "hire_date",
+     "DATE"
+    ],
+    [
+     "exit_date",
+     "DATE"
+    ],
+    [
+     "exit_type",
+     "VARCHAR"
+    ],
+    [
+     "employment_type",
+     "VARCHAR"
+    ],
+    [
+     "gender",
+     "VARCHAR"
+    ],
+    [
+     "manager",
+     "VARCHAR"
+    ],
+    [
+     "annual_ctc",
+     "BIGINT"
+    ],
+    [
+     "rating",
+     "DOUBLE"
+    ],
+    [
+     "is_active",
+     "BIGINT"
+    ],
+    [
+     "event_date",
+     "DATE"
+    ],
+    [
+     "event_month",
+     "VARCHAR"
+    ],
+    [
+     "fy",
+     "VARCHAR"
+    ],
+    [
+     "fy_quarter",
+     "VARCHAR"
+    ]
+   ]
+  },
+  {
+   "name": "campaigns",
+   "rows": 1027,
+   "columns": [
+    [
+     "week_start",
+     "DATE"
+    ],
+    [
+     "campaign",
+     "VARCHAR"
+    ],
+    [
+     "channel",
+     "VARCHAR"
+    ],
+    [
+     "spend",
+     "BIGINT"
+    ],
+    [
+     "impressions",
+     "BIGINT"
+    ],
+    [
+     "clicks",
+     "DOUBLE"
+    ],
+    [
+     "leads",
+     "BIGINT"
+    ],
+    [
+     "sqls",
+     "DOUBLE"
+    ],
+    [
+     "event_date",
+     "DATE"
+    ],
+    [
+     "event_month",
+     "VARCHAR"
+    ],
+    [
+     "fy",
+     "VARCHAR"
+    ],
+    [
+     "fy_quarter",
+     "VARCHAR"
+    ]
+   ]
+  },
+  {
+   "name": "tickets",
+   "rows": 9471,
+   "columns": [
+    [
+     "ticket_id",
+     "VARCHAR"
+    ],
+    [
+     "created_date",
+     "DATE"
+    ],
+    [
+     "resolved_date",
+     "DATE"
+    ],
+    [
+     "customer",
+     "VARCHAR"
+    ],
+    [
+     "priority",
+     "VARCHAR"
+    ],
+    [
+     "category",
+     "VARCHAR"
+    ],
+    [
+     "channel",
+     "VARCHAR"
+    ],
+    [
+     "assignee",
+     "VARCHAR"
+    ],
+    [
+     "status",
+     "VARCHAR"
+    ],
+    [
+     "first_response_mins",
+     "BIGINT"
+    ],
+    [
+     "resolution_hours",
+     "DOUBLE"
+    ],
+    [
+     "csat",
+     "DOUBLE"
+    ],
+    [
+     "sla_breached",
+     "BIGINT"
+    ],
+    [
+     "is_open",
+     "BIGINT"
+    ],
+    [
+     "event_date",
+     "DATE"
+    ],
+    [
+     "event_month",
+     "VARCHAR"
+    ],
+    [
+     "fy",
+     "VARCHAR"
+    ],
+    [
+     "fy_quarter",
+     "VARCHAR"
+    ]
+   ]
+  },
+  {
+   "name": "customers",
+   "rows": 400,
+   "columns": [
+    [
+     "customer",
+     "VARCHAR"
+    ],
+    [
+     "segment",
+     "VARCHAR"
+    ],
+    [
+     "region",
+     "VARCHAR"
+    ],
+    [
+     "city",
+     "VARCHAR"
+    ],
+    [
+     "first_order_date",
+     "DATE"
+    ]
+   ]
+  }
+ ],
+ "built_at": "21:51:19",
+ "seconds": 5.7
+}

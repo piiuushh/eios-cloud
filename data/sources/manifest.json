@@ -1,148 +1,147 @@
 {
   "as_of": "2026-12-03",
   "company": "Kestrel Systems (fictional)",
-  "note": "Dummy data. Every company, person and number is fictional.",
+  "email_domain": "kestrel.example",
   "people": [
     {
-      "name": "Priya Agarwal",
+      "name": "Tara Bhatt",
       "role": "Sales",
       "team": "North"
     },
     {
-      "name": "Siddharth Bhatt",
+      "name": "Varun Dutta",
       "role": "Sales",
       "team": "North"
     },
     {
-      "name": "Sameer Menon",
+      "name": "Diya Gupta",
       "role": "Sales",
       "team": "North"
     },
     {
-      "name": "Varun Mehta",
+      "name": "Karan Batra",
       "role": "Sales",
       "team": "North"
     },
     {
-      "name": "Diya Malhotra",
+      "name": "Kabir Bhatt",
       "role": "Sales",
       "team": "North"
     },
     {
-      "name": "Vivaan Iyer",
+      "name": "Neha Patel",
       "role": "Sales",
       "team": "West"
     },
     {
-      "name": "Shreya Iyer",
+      "name": "Siddharth Sethi",
       "role": "Sales",
       "team": "West"
     },
     {
-      "name": "Mihir Kapoor",
+      "name": "Rahul Mehta",
       "role": "Sales",
       "team": "West"
     },
     {
-      "name": "Imran Reddy",
+      "name": "Shreya Agarwal",
       "role": "Sales",
       "team": "West"
     },
     {
-      "name": "Neha Mishra",
+      "name": "Aditya Chawla",
       "role": "Sales",
       "team": "West"
     },
     {
-      "name": "Gaurav Reddy",
+      "name": "Varun Desai",
       "role": "Sales",
       "team": "South"
     },
     {
-      "name": "Kabir Mehta",
+      "name": "Diya Mehta",
       "role": "Sales",
       "team": "South"
     },
     {
-      "name": "Vivaan Reddy",
+      "name": "Nisha Dutta",
       "role": "Sales",
       "team": "South"
     },
     {
-      "name": "Sanya Joshi",
+      "name": "Aditya Kulkarni",
       "role": "Sales",
       "team": "South"
     },
     {
-      "name": "Arnav Bhatt",
+      "name": "Pranav Chawla",
       "role": "Sales",
       "team": "East"
     },
     {
-      "name": "Naina Bhatt",
+      "name": "Yash Nair",
       "role": "Sales",
       "team": "East"
     },
     {
-      "name": "Omkar Chatterjee",
+      "name": "Varun Verma",
       "role": "Sales",
       "team": "West"
     },
     {
-      "name": "Ishita Joshi",
+      "name": "Rohan Mishra",
       "role": "Support",
       "team": "Customer Support"
     },
     {
-      "name": "Kavya Bhatt",
+      "name": "Sanya Kulkarni",
       "role": "Support",
       "team": "Customer Support"
     },
     {
-      "name": "Arjun Reddy",
+      "name": "Ritika Kapoor",
       "role": "Support",
       "team": "Customer Support"
     },
     {
-      "name": "Tara Desai",
+      "name": "Tara Reddy",
       "role": "Support",
       "team": "Customer Support"
     },
     {
-      "name": "Aditi Kapoor",
+      "name": "Rohan Rao",
       "role": "Support",
       "team": "Customer Support"
     },
     {
-      "name": "Harsh Agarwal",
+      "name": "Pranav Kulkarni",
       "role": "Support",
       "team": "Customer Support"
     },
     {
-      "name": "Pooja Bose",
+      "name": "Harsh Bose",
       "role": "Support",
       "team": "Customer Support"
     },
     {
-      "name": "Mihir Chawla",
+      "name": "Kabir Verma",
       "role": "Support",
       "team": "Customer Support"
     },
     {
-      "name": "Dev Patel",
+      "name": "Kabir Malhotra",
       "role": "Support",
       "team": "Customer Support"
     }
   ],
-  "email_domain": "kestrel.example",
   "counts": {
-    "sales": 7557,
+    "sales": 7586,
     "opex": 1764,
-    "employees": 431,
-    "campaigns": 1086,
-    "opportunities": 3081,
-    "subscriptions": 863,
-    "invoices": 7151,
-    "tickets": 9381
+    "employees": 434,
+    "campaigns": 1027,
+    "opportunities": 3050,
+    "subscriptions": 904,
+    "invoices": 7175,
+    "tickets": 9471
   }
 }
