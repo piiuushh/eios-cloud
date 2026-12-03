@@ -118,6 +118,27 @@ function pickMetric(q: string, entityDatasets: Set<Dataset>): { metric?: Metric;
   return best ? { metric: best.metric, phrase: best.phrase } : {};
 }
 
+/** Which tables and KPIs a question is about - used to keep the local model's
+ *  prompt small. Every metric whose synonym appears counts, not just the best. */
+export function relevance(db: Database, question: string): { datasets: Dataset[]; metricKeys: string[]; entities: { column: string; value: string; dataset: Dataset }[] } {
+  const q = " " + question.toLowerCase().replace(/[?!,;:()"]/g, " ").replace(/\s+/g, " ").trim() + " ";
+  const datasets = new Set<Dataset>(datasetHints(q));
+  const scored: { key: string; score: number }[] = [];
+  for (const m of METRICS) {
+    const hit = [...m.synonyms, m.label.toLowerCase()].filter((s) => has(q, s)).sort((a, b) => b.length - a.length)[0];
+    if (hit) { scored.push({ key: m.key, score: hit.length }); datasets.add(m.dataset); }
+  }
+  const ents: { column: string; value: string; dataset: Dataset }[] = [];
+  for (const e of entities(db)) {
+    if (e.key.length >= 4 && has(q, e.key) && !ents.some((x) => x.column === e.column && x.value === e.value)) {
+      ents.push({ column: e.column, value: e.value, dataset: e.dataset });
+      if (!["customer", "account"].includes(e.column)) datasets.add(e.dataset);
+    }
+  }
+  scored.sort((a, b) => b.score - a.score);
+  return { datasets: [...datasets], metricKeys: scored.map((s) => s.key), entities: ents.slice(0, 12) };
+}
+
 const DEFAULT_METRIC: Record<Dataset, string> = {
   sales: "revenue", opportunities: "pipeline_value", subscriptions: "mrr", invoices: "ar_outstanding", opex: "opex_actual",
   employees: "headcount", campaigns: "marketing_spend", tickets: "tickets_created", customers: "new_customers",

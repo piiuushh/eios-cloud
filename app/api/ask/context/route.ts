@@ -1,16 +1,16 @@
-import { json, safe } from "@/lib/api";
-import { systemPrompt } from "@/lib/llm";
+import { fail, json, safe } from "@/lib/api";
+import { focusedPrompt } from "@/lib/llm";
 import { getWarehouse } from "@/lib/warehouse";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-let cached: { builtAt: string; prompt: string } | null = null;
-
-// The schema + KPI definitions the local model needs. No row data beyond a
-// handful of category values.
-export const GET = safe(async () => {
+// The focused prompt for one question: relevant tables, KPI definitions,
+// joins, dates and a draft query. No row data beyond a few category values.
+export const POST = safe(async (req: Request) => {
+  const { question } = (await req.json()) as { question?: string };
+  if (!question || question.length > 400) return fail("Ask a question under 400 characters");
   const w = await getWarehouse();
-  if (!cached || cached.builtAt !== w.builtAt) cached = { builtAt: w.builtAt, prompt: systemPrompt(w) };
-  return json({ prompt: cached.prompt });
+  const fp = focusedPrompt(w, question);
+  return json({ prompt: fp.system, draft: fp.draft ?? null, tables: fp.tables, metrics: fp.metrics });
 });

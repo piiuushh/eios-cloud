@@ -3,10 +3,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Chart, { fromResult } from "@/components/Chart";
 import DataTable from "@/components/DataTable";
-import { DEFAULT_OLLAMA_URL, chat, ollamaStatus, summaryPrompt, type OllamaStatus } from "@/components/ollama";
+import { DEFAULT_OLLAMA_URL, askOllama, chooseModel, ollamaStatus, summarizeOllama, type OllamaStatus } from "@/components/ollama";
 import { useMeta, type Result } from "@/components/useMeta";
 
-type Engine = "builtin" | "ollama";
+type Engine = "ollama" | "server" | "builtin";
 
 interface Turn extends Partial<Result> {
   id: number;
@@ -16,6 +16,8 @@ interface Turn extends Partial<Result> {
   step?: string;
   answer?: string;
   sql?: string;
+  plan?: unknown;
+  stage?: "plan" | "sql";
   interpretation?: string[];
   confidence?: string;
   error?: string;
@@ -23,6 +25,7 @@ interface Turn extends Partial<Result> {
   ms?: number;
   model?: string;
   truncated?: boolean;
+  summarizing?: boolean;
 }
 
 const store = {
@@ -35,21 +38,12 @@ async function post<T>(url: string, body: unknown): Promise<T> {
   return r.json() as Promise<T>;
 }
 
-function choose(models: string[]): string {
-  const order = ["qwen2.5-coder", "sqlcoder", "qwen2.5", "llama3.1", "llama3.2", "mistral", "gemma"];
-  for (const fam of order) {
-    const hit = models.filter((m) => m.startsWith(fam)).sort((a, b) => b.localeCompare(a))[0];
-    if (hit) return hit;
-  }
-  return models[0] ?? "";
-}
-
 function TurnCard({ t, metricLabels, onRerun }: { t: Turn; metricLabels: Record<string, string>; onRerun: (id: number, sql: string) => void }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(t.sql ?? "");
   useEffect(() => setDraft(t.sql ?? ""), [t.sql]);
   const chart = t.columns && t.rows && t.kinds ? fromResult({ columns: t.columns, rows: t.rows, kinds: t.kinds, chart: t.chart }, metricLabels) : null;
-  const badge = t.engine === "builtin" ? "Built-in engine" : t.engine === "ollama" ? `Ollama · ${t.model}` : "Edited SQL";
+  const badge = t.engine === "builtin" ? "Built-in engine" : t.engine === "ollama" ? `Ollama · ${t.model} · your machine` : t.engine === "server" ? `Ollama · ${t.model} · server` : "Edited SQL";
 
   return (
     <div className="card turn">
@@ -71,19 +65,25 @@ function TurnCard({ t, metricLabels, onRerun }: { t: Turn; metricLabels: Record<
         {t.status === "done" && (
           <>
             <div className="turn-a">{t.answer}</div>
-            {t.ms !== undefined && <div className="faint small">{t.rows?.length ?? 0} row{t.rows?.length === 1 ? "" : "s"}{t.truncated ? " (capped)" : ""} · {t.ms} ms</div>}
+            {t.ms !== undefined && <div className="faint small">{t.rows?.length ?? 0} row{t.rows?.length === 1 ? "" : "s"}{t.truncated ? " (capped)" : ""} · {(t.ms / 1000).toFixed(1)} s{t.summarizing ? ` · ${t.model} is phrasing the answer…` : ""}</div>}
             {t.interpretation && t.interpretation.length > 0 && <ul className="interp">{t.interpretation.map((x, i) => <li key={i}>{x}</li>)}</ul>}
           </>
         )}
 
         {chart && t.status === "done" && <div style={{ marginTop: 10 }}><Chart {...chart} /></div>}
 
+        {t.plan != null && (
+          <details className="sql">
+            <summary>What the model understood (query plan)</summary>
+            <pre className="code">{JSON.stringify(t.plan, null, 2)}</pre>
+          </details>
+        )}
         {t.sql && (
           <details className="sql" open={editing}>
             <summary>SQL that produced this answer</summary>
             {editing ? (
               <>
-                <textarea className="textarea" rows={Math.min(14, draft.split("\n").length + 1)} value={draft} onChange={(e) => setDraft(e.target.value)} spellCheck={false} />
+                <textarea className="textarea" rows={Math.min(16, draft.split("\n").length + 1)} value={draft} onChange={(e) => setDraft(e.target.value)} spellCheck={false} />
                 <div className="row" style={{ marginTop: 6 }}>
                   <button className="btn btn-sm btn-primary" onClick={() => { onRerun(t.id, draft); setEditing(false); }}>Run edited SQL</button>
                   <button className="btn btn-sm" onClick={() => { setDraft(t.sql ?? ""); setEditing(false); }}>Cancel</button>
@@ -116,81 +116,80 @@ export default function AskPage() {
   const [engine, setEngine] = useState<Engine>("builtin");
   const [url, setUrl] = useState(DEFAULT_OLLAMA_URL);
   const [status, setStatus] = useState<OllamaStatus | null>(null);
+  const [server, setServer] = useState<{ available: boolean; model: string | null } | null>(null);
   const [model, setModel] = useState("");
   const idRef = useRef(1);
-  const ctxRef = useRef<string | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
   const metricLabels = Object.fromEntries((meta?.metrics ?? []).map((m) => [m.key, m.label]));
 
-  useEffect(() => {
-    setEngine((store.get("eios.engine") as Engine) || "builtin");
-    setUrl(store.get("eios.ollamaUrl") || DEFAULT_OLLAMA_URL);
+  // Pick the engine: the viewer's own Ollama if reachable, else a server
+  // Ollama if this deployment has one, else the built-in parser. An explicit
+  // choice the viewer made earlier wins.
+  const detect = useCallback(async (base: string) => {
+    setStatus(null);
+    const [s, srv] = await Promise.all([
+      ollamaStatus(base),
+      fetch("/api/ask/ollama").then((r) => r.json()).catch(() => ({ available: false, model: null })),
+    ]);
+    setStatus(s);
+    setServer(srv);
+    if (s.ok) {
+      const saved = store.get("eios.model");
+      setModel(saved && s.models.includes(saved) ? saved : chooseModel(s.models));
+    }
+    const chosen = store.get("eios.engine") as Engine | null;
+    const localOk = s.ok && s.models.length > 0;
+    if (chosen === "builtin") setEngine("builtin");
+    else if (chosen === "ollama" && localOk) setEngine("ollama");
+    else if (chosen === "server" && srv.available) setEngine("server");
+    else setEngine(localOk ? "ollama" : srv.available ? "server" : "builtin");
   }, []);
 
-  const check = useCallback(async (base: string) => {
-    setStatus(null);
-    const s = await ollamaStatus(base);
-    setStatus(s);
-    if (s.ok) setModel((cur) => (cur && s.models.includes(cur) ? cur : store.get("eios.model") && s.models.includes(store.get("eios.model")!) ? store.get("eios.model")! : choose(s.models)));
-  }, []);
-  useEffect(() => { check(url); }, [url, check]);
+  useEffect(() => {
+    const saved = store.get("eios.ollamaUrl") || DEFAULT_OLLAMA_URL;
+    setUrl(saved);
+    detect(saved);
+  }, [detect]);
 
   const update = (id: number, patch: Partial<Turn>) => setTurns((ts) => ts.map((t) => (t.id === id ? { ...t, ...patch } : t)));
-
-  const runOllama = async (id: number, question: string) => {
-    if (!status?.ok || !model) throw new Error("Ollama is not reachable from this browser. Start Ollama, pull a model, and check the URL in the panel on the right.");
-    update(id, { step: "Loading schema and KPI definitions…", model });
-    if (!ctxRef.current) ctxRef.current = ((await (await fetch("/api/ask/context")).json()) as { prompt: string }).prompt;
-    const messages: { role: "system" | "user" | "assistant"; content: string }[] = [
-      { role: "system", content: ctxRef.current },
-      { role: "user", content: question },
-    ];
-    const t0 = performance.now();
-    update(id, { step: `Asking ${model} to write SQL (runs on your machine)…` });
-    let sql = await chat(url, model, messages);
-    type SqlRes = Result & { error?: string; sql?: string; answer?: string; truncated?: boolean };
-    let res = await post<SqlRes>("/api/sql", { sql });
-    for (let attempt = 0; res.error && attempt < 2; attempt++) {
-      update(id, { step: `The query failed (${res.error}). Asking the model to fix it…` });
-      messages.push({ role: "assistant", content: sql }, { role: "user", content: `That query failed: ${res.error}\nReply with a corrected SQLite SELECT only.` });
-      sql = await chat(url, model, messages);
-      res = await post<SqlRes>("/api/sql", { sql });
-    }
-    if (res.error) {
-      update(id, { status: "error", error: res.error, sql });
-      return;
-    }
-    update(id, { step: "Summarising the result…", sql: res.sql, columns: res.columns, rows: res.rows, kinds: res.kinds, chart: res.chart });
-    let answer = res.answer ?? "";
-    try {
-      const s = await chat(url, model, [{ role: "user", content: summaryPrompt(question, res.sql ?? sql, res.columns, res.rows) }], 4096);
-      if (s) answer = s.replace(/^answer:\s*/i, "");
-    } catch { /* keep the deterministic summary */ }
-    update(id, {
-      status: "done", answer, sql: res.sql, columns: res.columns, rows: res.rows, kinds: res.kinds, chart: res.chart,
-      truncated: res.truncated, ms: Math.round(performance.now() - t0),
-      interpretation: ["Generated by a local model. The SQL ran read-only against the warehouse - check it below before relying on the number."],
-    });
-  };
+  const scroll = () => setTimeout(() => bottomRef.current?.scrollIntoView({ behavior: "smooth" }), 60);
 
   const ask = async (question: string) => {
     const text = question.trim();
     if (!text) return;
     const id = idRef.current++;
-    setTurns((ts) => [...ts, { id, question: text, engine, status: "running" }]);
+    setTurns((ts) => [...ts, { id, question: text, engine, status: "running", model: engine === "server" ? server?.model ?? "" : model }]);
     setQ("");
-    setTimeout(() => bottomRef.current?.scrollIntoView({ behavior: "smooth" }), 50);
+    scroll();
+    const t0 = performance.now();
     try {
-      if (engine === "ollama") await runOllama(id, text);
-      else {
+      if (engine === "ollama") {
+        const r = await askOllama(url, model, text, (step) => update(id, { step }));
+        if (r.error) update(id, { status: "error", error: r.error, sql: r.sql, plan: r.plan });
+        else {
+          update(id, {
+            status: "done", answer: r.answer, sql: r.sql, plan: r.plan, stage: r.stage, columns: r.columns, rows: r.rows, kinds: r.kinds, chart: r.chart,
+            truncated: r.truncated, ms: Math.round(performance.now() - t0), summarizing: true,
+            interpretation: r.stage === "plan" ? [`${model} understood the question; EIOS compiled it through the official KPI definitions.`, ...(r.interpretation ?? [])] : r.interpretation,
+          });
+          scroll();
+          const s = await summarizeOllama(url, model, text, r);
+          update(id, s ? { answer: s, summarizing: false } : { summarizing: false });
+        }
+      } else if (engine === "server") {
+        update(id, { step: `${server?.model} is working on the server's Ollama…` });
+        const r = await post<Turn & { error?: string }>("/api/ask/ollama", { question: text });
+        if (r.error) update(id, { status: "error", error: r.error, sql: r.sql, plan: r.plan });
+        else update(id, { ...r, id, engine: "server", status: "done", ms: Math.round(performance.now() - t0) });
+      } else {
         const r = await post<Turn & { error?: string }>("/api/ask", { question: text });
         if (r.error) update(id, { status: "error", error: r.error, suggestions: r.suggestions });
-        else update(id, { ...r, id, engine: "builtin", status: "done" });
+        else update(id, { ...r, id, engine: "builtin", status: "done", ms: Math.round(performance.now() - t0) });
       }
     } catch (e) {
       update(id, { status: "error", error: e instanceof Error ? e.message : String(e) });
     }
-    setTimeout(() => bottomRef.current?.scrollIntoView({ behavior: "smooth" }), 80);
+    scroll();
   };
 
   const rerun = async (id: number, sql: string) => {
@@ -201,15 +200,16 @@ export default function AskPage() {
     else update(id, { status: "done", sql: r.sql, columns: r.columns, rows: r.rows, kinds: r.kinds, chart: r.chart, answer: r.answer, truncated: r.truncated, ms: Math.round(performance.now() - t0), interpretation: ["You edited this query; it ran read-only."], confidence: undefined });
   };
 
-  const setEng = (e: Engine) => { setEngine(e); store.set("eios.engine", e); };
+  const choose = (e: Engine) => { setEngine(e); store.set("eios.engine", e); };
   const origin = typeof window !== "undefined" ? window.location.origin : "";
+  const localOk = !!status?.ok && status.models.length > 0;
 
   return (
     <>
       <div className="page-head">
         <div>
           <h1>Ask the warehouse</h1>
-          <p>Plain English in, SQL out, answer back - over all eight sources at once. Every answer shows the exact SQL it ran, and you can edit it.</p>
+          <p>Plain English in, SQL out, answer back - over all eight sources at once. A local model (Ollama) reads the question; every answer shows what it understood and the exact SQL that ran.</p>
         </div>
       </div>
 
@@ -226,57 +226,62 @@ export default function AskPage() {
           {turns.map((t) => <TurnCard key={t.id} t={t} metricLabels={metricLabels} onRerun={rerun} />)}
           <div ref={bottomRef} />
           <form className="card ask-box" onSubmit={(e) => { e.preventDefault(); ask(q); }}>
-            <textarea rows={1} value={q} placeholder="e.g. Which region grew revenue fastest this quarter?" aria-label="Question"
+            <textarea rows={1} value={q} placeholder="e.g. Which 5 customers raised the most tickets this year, and what revenue did they bring?" aria-label="Question"
               onChange={(e) => setQ(e.target.value)}
               onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); ask(q); } }} />
-            <button className="btn btn-primary" type="submit" disabled={!q.trim()}>Ask</button>
+            <button className="btn btn-primary" type="submit" disabled={!q.trim() || (engine === "ollama" && !model)}>Ask</button>
           </form>
         </div>
 
         <aside className="grid" style={{ gap: 14 }}>
           <div className="card card-pad">
             <h3>Engine</h3>
-            <div className="seg" style={{ marginTop: 10, width: "100%" }}>
-              <button style={{ flex: 1 }} className={engine === "builtin" ? "on" : ""} onClick={() => setEng("builtin")}>Built-in</button>
-              <button style={{ flex: 1 }} className={engine === "ollama" ? "on" : ""} onClick={() => setEng("ollama")}>Ollama (local)</button>
+            <div className="grid" style={{ gap: 6, marginTop: 10 }}>
+              <button className={`list-btn ${engine === "ollama" ? "on" : ""}`} style={{ border: "1px solid var(--border)", borderRadius: 8 }} onClick={() => choose("ollama")} disabled={!localOk}>
+                <div className="row"><span className={`dot ${localOk ? "dot-good" : status ? "dot-bad" : ""}`} /><b>Ollama · this computer</b></div>
+                <div className="faint small">{status === null ? "Checking…" : localOk ? `${status.models.length} local model${status.models.length === 1 ? "" : "s"} found` : status.ok ? "Running, but no local model" : "Not reachable from this browser"}</div>
+              </button>
+              {server?.available && (
+                <button className={`list-btn ${engine === "server" ? "on" : ""}`} style={{ border: "1px solid var(--border)", borderRadius: 8 }} onClick={() => choose("server")}>
+                  <div className="row"><span className="dot dot-good" /><b>Ollama · server</b></div>
+                  <div className="faint small">{server.model} hosted for this deployment</div>
+                </button>
+              )}
+              <button className={`list-btn ${engine === "builtin" ? "on" : ""}`} style={{ border: "1px solid var(--border)", borderRadius: 8 }} onClick={() => choose("builtin")}>
+                <div className="row"><span className="dot dot-good" /><b>Built-in parser</b></div>
+                <div className="faint small">No model - instant, KPI questions</div>
+              </button>
             </div>
-            {engine === "builtin" ? (
-              <p className="small muted" style={{ marginBottom: 0 }}>
-                A rule-based parser maps your question onto the official KPI definitions, periods and filters, then compiles SQL.
-                No model, no key, instant - and its numbers always match the dashboard. Best for KPI questions.
-              </p>
-            ) : (
-              <div className="small" style={{ marginTop: 10 }}>
-                <p className="muted" style={{ marginTop: 0 }}>
-                  A model on <b>your</b> computer writes the SQL - free-form questions, joins across sources. Your browser talks to Ollama directly; the server only receives the SQL, and runs it read-only.
+
+            {engine === "ollama" && localOk && (
+              <div style={{ marginTop: 12 }}>
+                <label className="faint small">Model</label>
+                <select className="select" style={{ width: "100%", marginTop: 4 }} value={model} onChange={(e) => { setModel(e.target.value); store.set("eios.model", e.target.value); }}>
+                  {status!.models.map((m) => <option key={m} value={m}>{m}</option>)}
+                </select>
+                <p className="small muted" style={{ marginBottom: 0 }}>
+                  The model reads your question and returns a structured plan (KPIs, breakdown, period, filters); EIOS compiles it through the official KPI definitions. If the plan can&apos;t express the question, the model writes SQL itself. Your browser talks to Ollama directly; the server only runs SQL, read-only.
                 </p>
+              </div>
+            )}
+
+            <details style={{ marginTop: 12 }} open={!localOk && status !== null}>
+              <summary className="small" style={{ cursor: "pointer" }}>Ollama connection</summary>
+              <div className="small" style={{ marginTop: 8 }}>
                 <label className="faint">Ollama URL</label>
                 <div className="row" style={{ marginTop: 4 }}>
                   <input className="input" style={{ flex: 1 }} value={url} onChange={(e) => setUrl(e.target.value)} onBlur={() => store.set("eios.ollamaUrl", url)} />
-                  <button className="btn btn-sm" onClick={() => check(url)}>Check</button>
+                  <button className="btn btn-sm" onClick={() => detect(url)}>Check</button>
                 </div>
-                <div className="row" style={{ marginTop: 8 }}>
-                  <span className={`dot ${status?.ok ? "dot-good" : status ? "dot-bad" : ""}`} />
-                  <span>{status === null ? "Checking…" : status.ok ? `Connected · ${status.models.length} model${status.models.length === 1 ? "" : "s"}` : "Not reachable"}</span>
-                </div>
-                {status?.ok && status.models.length > 0 && (
-                  <div style={{ marginTop: 8 }}>
-                    <label className="faint">Model</label>
-                    <select className="select" style={{ width: "100%", marginTop: 4 }} value={model} onChange={(e) => { setModel(e.target.value); store.set("eios.model", e.target.value); }}>
-                      {status.models.map((m) => <option key={m} value={m}>{m}</option>)}
-                    </select>
-                  </div>
-                )}
-                {status?.ok && status.models.length === 0 && <div className="notice" style={{ marginTop: 8 }}>Ollama is running but has no models. Run <code>ollama pull qwen2.5-coder:3b</code>.</div>}
-                {status && !status.ok && (
+                {status && !localOk && (
                   <div className="notice" style={{ marginTop: 8 }}>
-                    <div>1. Install Ollama from ollama.com</div>
+                    <div>1. Install Ollama from ollama.com and keep it running</div>
                     <div>2. <code>ollama pull qwen2.5-coder:3b</code></div>
-                    {origin && !origin.startsWith("http://localhost") && <div>3. Allow this site: set <code>OLLAMA_ORIGINS={origin}</code> and restart Ollama</div>}
+                    {origin && !/^http:\/\/(localhost|127\.0\.0\.1)/.test(origin) && <div>3. Allow this site: set <code>OLLAMA_ORIGINS={origin}</code>, then quit and reopen Ollama</div>}
                   </div>
                 )}
               </div>
-            )}
+            </details>
           </div>
           <div className="card card-pad small">
             <h3>Good to know</h3>
@@ -284,6 +289,7 @@ export default function AskPage() {
               <li>&ldquo;This year&rdquo; means the fiscal year, April to March. Data runs to {meta ? meta.asOf : "the snapshot date"}.</li>
               <li>&ldquo;vs last year&rdquo; compares the same days last year, not the whole year.</li>
               <li>Headcount, MRR and AR are positions: trends evaluate them at each month end.</li>
+              <li>The first Ollama question loads the model and can take a minute on a laptop CPU; later ones take seconds.</li>
               <li>All data is dummy data for a fictional company.</li>
             </ul>
           </div>

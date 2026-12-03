@@ -9,6 +9,7 @@ import { plan, SUGGESTIONS } from "../lib/nl2sql.ts";
 import { validateReadOnly } from "../lib/sqlguard.ts";
 import { VIEWS, runView } from "../lib/views.ts";
 import { describe } from "../lib/answer.ts";
+import { compilePlan } from "../lib/planner.ts";
 
 let pass = 0, fail = 0;
 const near = (a: number | null, b: number | null, tol = 0.5) => a !== null && b !== null && Math.abs(a - b) <= tol;
@@ -126,6 +127,47 @@ if (!("error" in nlRev)) {
   check("assistant number == Pulse number", near(v, rev), `${v} vs ${rev}`);
 }
 check("metric SQL is inspectable", metricSql("revenue", ytd, asOf).includes("event_date"), metricSql("revenue", ytd, asOf).split("\n")[0]);
+
+console.log("\n== Ollama plan compiler (no model needed)");
+const base = { kind: "kpi", metrics: [] as string[], group_by: "none", period: "this_fiscal_year", compare_last_year: false, filters: [] as { dimension: string; value: string }[], sort: "desc", limit: 0, list_table: "none", require_all: false };
+const runPlan = (p: object) => { const c = compilePlan(db, { ...base, ...p }, asOf); if ("error" in c) return { c, r: null }; return { c, r: runQuery(db, c.sql) }; };
+{
+  const { r } = runPlan({ metrics: ["revenue"] });
+  check("plan: revenue this FY == Pulse revenue", !!r && near(r.rows[0][0] as number, rev), `${r?.rows[0][0]} vs ${rev}`);
+}
+{
+  const { r } = runPlan({ metrics: ["tickets_created", "revenue"], group_by: "customer", limit: 5 });
+  const top = r?.rows[0];
+  const tk = top ? scalar(db, `SELECT COUNT(*) FROM tickets WHERE customer = ? AND event_date BETWEEN '${ytd.start}' AND '${ytd.end}'`, [top[0] as string]) : null;
+  const rv = top ? metricValue(db, "revenue", ytd, asOf, [{ column: "customer", op: "eq", value: top[0] as string }]) : null;
+  check("plan: cross-table join has no fan-out", !!top && top[1] === tk && near(top[2] as number ?? 0, rv ?? 0), `${top?.[0]}: tickets ${top?.[1]} vs ${tk}, revenue ${top?.[2]} vs ${rv}`);
+}
+{
+  const { r } = runPlan({ metrics: ["ar_overdue", "ticket_backlog"], group_by: "customer", require_all: true });
+  check("plan: require_all keeps only rows with every KPI", !!r && r.rows.every((x) => (x[1] as number) > 0 && (x[2] as number) > 0), `${r?.rows.length} rows, all non-zero`);
+}
+{
+  const { r } = runPlan({ metrics: ["headcount", "hires"], group_by: "month" });
+  const last = r?.rows[r.rows.length - 1];
+  check("plan: balance + flow trend by month", !!r && r.rows.length >= 8 && last?.[1] === hc, `${r?.rows.length} months, last headcount ${last?.[1]} vs ${hc}`);
+}
+{
+  const { r } = runPlan({ metrics: ["deals_won"], filters: [{ dimension: "lead_source", value: "linkedin" }] });
+  const direct = scalar(db, `SELECT COUNT(*) FROM opportunities WHERE is_won = 1 AND lead_source = 'LinkedIn' AND closed_date BETWEEN '${ytd.start}' AND '${ytd.end}'`);
+  check("plan: filter value matched case-insensitively", r?.rows[0][0] === direct, `${r?.rows[0][0]} vs ${direct}`);
+}
+{
+  const { c, r } = runPlan({ metrics: ["revenue"], period: "this_quarter", compare_last_year: true });
+  check("plan: compare uses the same days last year", !!r && r.columns.join() === "current_period,same_period_last_year" && !("error" in c) && c.sql.includes("2025-10-01"), r?.columns.join() ?? "");
+}
+{
+  const { r } = runPlan({ kind: "list_rows", list_table: "invoices", period: "all_time", filters: [{ dimension: "status", value: "overdue" }], limit: 10 });
+  check("plan: list rows with a status filter", !!r && r.rows.length === 10 && r.rows.every((x) => x[5] === "Overdue"), `${r?.rows.length} rows`);
+}
+{
+  const c = compilePlan(db, { ...base, kind: "custom" }, asOf);
+  check("plan: 'custom' hands over to free-form SQL", "error" in c && c.error === "custom", JSON.stringify(c).slice(0, 60));
+}
 void METRIC_BY_KEY;
 
 console.log(`\n${pass}/${pass + fail} checks passed${fail ? ` - ${fail} FAILED` : " - ALL GOOD"}`);

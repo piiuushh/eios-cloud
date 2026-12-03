@@ -60,27 +60,38 @@ The repo ships these files so the demo works anywhere. **Live mode:** set a conn
 
 **Every fix is counted.** The transform layer reports how many blank rows it dropped, text amounts it parsed, names it matched to the master spelling and month cells it unpivoted. The Sources page shows them, so nobody has to trust the pipeline blind.
 
-## The assistant — two engines, zero keys
+## The assistant — Ollama first, no keys anywhere
 
-**Built-in (default).** A deterministic parser fills five slots — KPI, grouping, period, filters, ranking/comparison — from a vocabulary built out of the KPI catalogue and the data itself, then compiles SQL through the metric layer. Instant, works on Vercel, and its numbers always match the dashboard. It understands things like *"revenue by region last quarter"*, *"top 5 customers"*, *"attrition in engineering"*, *"churn rate FY26"*, *"how much did we spend on LinkedIn"*, *"headcount trend"*, *"list overdue invoices"*, *"revenue vs last year"*.
+**Ollama (default when reachable).** A local model turns English into SQL in two stages:
 
-**Ollama (local LLM).** For free-form questions and joins across sources. Your **browser** calls Ollama on your own machine; the model gets only the schema, the KPI definitions and a few category values — never the rows. The SQL it writes goes to `/api/sql`, which accepts a single read-only `SELECT` (and the connection itself is `PRAGMA query_only`). If the query fails, the error goes back to the model for one or two repair attempts. The model then summarises the result.
+1. **Understand.** The model returns a *query plan* — KPIs, breakdown, period, filters, comparison, top-N, "must have all". Ollama's JSON-schema mode constrains the output, so it can only name KPIs and dimensions that exist. EIOS compiles the plan into SQL through the official KPI definitions; a question that spans sources ("tickets **and** revenue per customer") becomes one CTE per source joined on the key — no fan-out. Numbers therefore match the dashboard.
+2. **Fallback.** If the plan can't express the question, the model writes SQL itself from a prompt focused on the relevant tables, joins and dates, starting from a draft by the built-in engine. Failed queries go back to the model for up to two repairs.
+
+The model then phrases the answer from pre-formatted values (₹20.09 L), so it never converts units. Every answer shows the plan and the exact SQL, which you can edit and re-run.
+
+Measured on a laptop CPU with `qwen2.5-coder:3b`: ~2 s to an answer once warm (the fixed plan prompt is cached by Ollama), ~20 s for the first question. `ollama` "cloud" models are ignored — everything stays on the machine.
+
+**Where Ollama runs.**
+- *Your machine (default):* the page — local or the deployed site — calls `http://localhost:11434` from **your browser**. The model sees only the schema, KPI definitions and a few category values, never the rows. The server only ever receives a plan or a SQL query, and runs SQL through a read-only guard on a `PRAGMA query_only` connection.
+- *A server you host (optional):* set `OLLAMA_URL` (plus `OLLAMA_MODEL`, and `OLLAMA_HEADERS` if your proxy needs auth) on the deployment and every visitor gets the same pipeline server-side via `/api/ask/ollama`.
+
+**Built-in parser (fallback).** A deterministic parser for when no model is available: instant, KPI questions only.
 
 ```bash
-ollama pull qwen2.5-coder:3b           # ~2 GB, good at SQL
-# for the deployed site, allow its origin, then restart Ollama:
-setx OLLAMA_ORIGINS "https://<your-app>.vercel.app"      # Windows
-launchctl setenv OLLAMA_ORIGINS "https://<your-app>.vercel.app"   # macOS
+ollama pull qwen2.5-coder:3b
+# let the deployed site reach your local Ollama, then quit and reopen Ollama:
+setx OLLAMA_ORIGINS "https://<your-app>.vercel.app"              # Windows
+launchctl setenv OLLAMA_ORIGINS "https://<your-app>.vercel.app"  # macOS
 ```
 
-On `localhost` no origin setting is needed. Chrome may ask once for permission to reach local devices.
+On `localhost` no origin setting is needed. Chrome/Edge may ask once for permission to reach devices on your local network — allow it.
 
 ## Run it
 
 ```bash
 npm install
 npm run dev          # http://localhost:3000
-npm test             # 77 offline checks; each prints the values it compared
+npm test             # 85 offline checks; each prints the values it compared
 npm run generate     # regenerate the dummy source files (deterministic)
 ```
 
@@ -100,8 +111,11 @@ lib/warehouse.ts     SQLite (sql.js) build, cache, query helpers
 lib/metrics.ts       the semantic layer - 67 KPI definitions + dimensions
 lib/periods.ts       fiscal-year periods and aligned comparisons
 lib/views.ts         saved views
-lib/nl2sql.ts        built-in English -> SQL engine
-lib/llm.ts           schema/KPI context for the local model
+lib/planner.ts       Ollama stage 1: plan schema + prompt, plan -> SQL compiler
+lib/llm.ts           Ollama stage 2: focused SQL-writing prompt
+lib/ollamaShared.ts  Ollama calls shared by browser and server
+lib/ollamaServer.ts  optional server-side Ollama (OLLAMA_URL)
+lib/nl2sql.ts        built-in English -> SQL parser
 lib/sqlguard.ts      read-only guard for SQL from outside our code
 components/          table, chart, Ollama client
 scripts/             data generator, self-test

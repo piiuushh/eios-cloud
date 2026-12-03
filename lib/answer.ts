@@ -61,12 +61,19 @@ export function describe(columns: string[], rows: unknown[][], context: { period
         const peak = rows.reduce((p, r) => ((r[numIdx] as number) > (p[numIdx] as number) ? r : p));
         return `${label(columns[numIdx])} went from ${fmt(first[numIdx], kinds[numIdx])} in ${first[0]} to ${fmt(last[numIdx], kinds[numIdx])} in ${last[0]}; the high was ${fmt(peak[numIdx], kinds[numIdx])} in ${peak[0]}.`;
       }
-      // Rank by value ourselves - free-form SQL may come back in any order.
-      const ranked = [...rows].sort((a, b) => ((b[numIdx] as number) ?? -Infinity) - ((a[numIdx] as number) ?? -Infinity));
-      const top = ranked.slice(0, 3).map((r) => `${r[0]} (${fmt(r[numIdx], kinds[numIdx])})`).join(", ");
+      // Keep the query's order when it is already sorted on this column (it
+      // may be ascending for "worst"); otherwise rank by value ourselves.
+      const vs = rows.map((r) => r[numIdx] as number);
+      const sorted = vs.every((v, i) => i === 0 || v <= vs[i - 1]) || vs.every((v, i) => i === 0 || v >= vs[i - 1]);
+      const ranked = sorted ? rows : [...rows].sort((a, b) => ((b[numIdx] as number) ?? -Infinity) - ((a[numIdx] as number) ?? -Infinity));
+      const numCols = kinds.map((k, i) => (i > 0 && ["money", "int", "pct", "num"].includes(k) ? i : -1)).filter((i) => i > 0).slice(0, 3);
+      const cell = (r: unknown[]) => numCols.length > 1
+        ? `${r[0]} (${numCols.map((i) => `${label(columns[i])} ${fmt(r[i], kinds[i])}`).join(", ")})`
+        : `${r[0]} (${fmt(r[numIdx], kinds[numIdx])})`;
+      const top = ranked.slice(0, numCols.length > 1 ? 2 : 3).map(cell).join("; ");
       const vals = rows.map((r) => r[numIdx]).filter((v): v is number => typeof v === "number");
-      const total = ["money", "int"].includes(kinds[numIdx]) && rows.length > 1 ? ` Total across the ${rows.length} shown: ${fmt(vals.reduce((a, b) => a + b, 0), kinds[numIdx])}.` : "";
-      return `${rows.length === 1 ? "Result" : "Top"}${when}: ${top}.${total}`;
+      const total = ["money", "int"].includes(kinds[numIdx]) && rows.length > 1 && numCols.length === 1 ? ` Total across the ${rows.length} shown: ${fmt(vals.reduce((a, b) => a + b, 0), kinds[numIdx])}.` : "";
+      return `${rows.length === 1 ? "Result" : "First"}${when}: ${top}.${total}`;
     }
   }
   return `${rows.length} row${rows.length === 1 ? "" : "s"} returned${when}.`;
